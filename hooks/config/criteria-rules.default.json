@@ -1,0 +1,44 @@
+{
+  "version": "1.0.0",
+  "description": "Default gating and budget criteria for Neko Memory lifecycle hooks (inspired by dsh-living-memory). Users may override fields in ~/.gemini/antigravity/neko_memory/criteria-rules.json.",
+  "exemptShortExact": [
+    "好", "好的", "好呀", "好哒", "好吧", "行", "行吧", "嗯", "嗯嗯", "哦", "哦哦",
+    "可以", "没问题", "收到", "明白", "了解", "知道了", "谢谢", "感谢", "多谢",
+    "继续", "来吧", "开始", "开始吧", "同意", "确认", "跳过", "不用了", "算了",
+    "ok", "okay", "k", "kk", "yes", "y", "no", "n", "yep", "yeah", "nope", "nah",
+    "sure", "fine", "great", "nice", "cool", "thanks", "thx", "ty", "continue",
+    "go", "go ahead", "go on", "proceed", "done", "got it", "lgtm", "approved"
+  ],
+  "exemptShortPatterns": [
+    "^/[a-zA-Z0-9_-]+(?:\\s.*)?$",
+    "^[a-dA-D1-9][.、)）]?$",
+    "^[\\s\\p{P}\\p{S}]+$"
+  ],
+  "minQueryChars": 2,
+  "maxQueryChars": 260,
+  "minRecallScore": 0.25,
+  "maxInjectItems": 2,
+  "turnCapBytes": 1000,
+  "dedupCooldownTurns": 3,
+  "weakSingleTerms": [
+    "token", "api", "key", "config", "file", "path", "data", "code", "test", "log",
+    "配置", "文件", "路径", "方案", "修改", "更新", "命令", "问题", "方法", "脚本",
+    "项目", "仓库", "服务", "数据", "规则", "本地", "目录", "内容", "使用", "支持",
+    "系统", "工作", "工具", "密码", "密钥", "凭据", "方块", "记录", "信息", "设置"
+  ],
+  "sessionStart": {
+    "capBytes": 2200,
+    "recentSessionsCapBytes": 550,
+    "projectNotesCapBytes": 550,
+    "maxRecentSessions": 5,
+    "recentSessionDays": 14,
+    "maxProjectNotes": 4,
+    "projectNoteDays": 14,
+    "maxHandoffs": 1,
+    "minHandoffFreshness": 0.2,
+    "maxCoreItems": 4,
+    "maxBulletBytes": 240,
+    "minCoreImportance": 4,
+    "coreCategories": ["preference", "pitfall", "decision"]
+  }
+}

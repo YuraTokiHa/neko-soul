@@ -1,0 +1,52 @@
+{
+  "neko-memory-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/session-start.mjs",
+        "timeout": 5
+      }
+    ]
+  },
+  "neko-soul-evolution-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/evolution-session-start.mjs",
+        "timeout": 5
+      }
+    ]
+  },
+  "neko-memory-auto-recall": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/pre-invocation.mjs",
+        "timeout": 5
+      }
+    ]
+  },
+  "neko-memory-write-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "call_mcp_tool|.*neko_memory_remember.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/pre-tool-guard.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "neko-memory-session-index": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/stop.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

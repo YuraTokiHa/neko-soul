@@ -1,0 +1,33 @@
+{
+  "name": "neko-soul",
+  "version": "1.0.0",
+  "description": "Unified local long-term memory, conversation timeline, 2D/3D Star Map, self-evolution draft box, and background subconscious distillation plugin for Google Antigravity.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YuraTokiHa/neko-soul.git"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "patrol": "node scripts/patrol.mjs",
+    "backup": "node scripts/patrol.mjs --backup-only",
+    "preview:panel": "node sidecars/memory_panel/server.mjs",
+    "distill": "node scripts/subconscious-distill.mjs --force",
+    "distill:dry": "node scripts/subconscious-distill.mjs --dry-run --force"
+  },
+  "keywords": [
+    "antigravity",
+    "antigravity-plugin",
+    "memory",
+    "long-term-memory",
+    "evolution",
+    "subconscious",
+    "mcp",
+    "sidecar",
+    "sqlite"
+  ]
+}
