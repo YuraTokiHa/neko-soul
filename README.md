@@ -38,9 +38,9 @@
 
 ### 2. 自我进化草稿箱与后台潜意识沉淀（Neko Soul 融合扩展）
 
-- **单一记忆库，不另建第二套本地记忆**：后台潜意识脚本 `scripts/subconscious-distill.mjs` 直接复用插件内的 `NekoMemoryStore` 与三层安全闸 `checkWriteGuard`，静默复盘最近 48 小时未整理的历史对话，将真正重要的决定、情绪触动或相处默契（不超过 30 字短钩子）标着 `[潜意识]` 直接写入同一份 `memory.db`，自动参与开局注入、按需召回、去重与淡忘。
-- **本地进化草稿箱（成长笔记本）**：位于 `~/.local/share/evolution/evolution_draft.md`，分为两个分区：
-  - `## 随手记`：短笔记（不超过 50 字并带原因）或五段式深度复盘（触点 / 我的想 / 变 / 我的回 / 回声，不超过 300 字）；
+- **单一记忆库，不另建第二套本地记忆**：后台潜意识脚本 `scripts/subconscious-distill.mjs` 直接复用插件内的 `NekoMemoryStore` 与三层安全闸 `checkWriteGuard`，静默复盘最近 48 小时未整理的历史对话（长对话自动**扫头扫尾**截断，优先保留开场背景与结尾最终结论），将真正重要的决定、情绪触动或相处默契（不超过 30 字短钩子）标着 `[潜意识]` 直接写入同一份 `memory.db`，自动参与开局注入、按需召回、去重与淡忘。
+- **本地进化草稿箱（成长笔记本，自动按月归档）**：位于 `~/.local/share/evolution/evolution_draft.md`，分为两个分区：
+  - `## 随手记`：短笔记（不超过 50 字并带原因）或五段式深度复盘（触点 / 我的想 / 变 / 我的回 / 回声，不超过 300 字）；超过 30 条时自动将较早条目按月份归档到 `~/.local/share/evolution/archive/YYYY-MM.md`，保持主草稿箱清爽；
   - `## 性格提议`：格式为 `- YYYY-MM-DD [性格提议] 原因：... 提议修改：...`，不为了讨好而改性格，也不碰核心身份、关系定位或安全底线。
 - **不越权修改主角色卡**：草稿箱与后台脚本永远不会修改用户的 `AGENTS.md` / `GEMINI.md`；启动钩子仅轻量带入 `## 随手记` 最近最多 3 条感悟（封顶 950 字节），自动过滤 `## 性格提议`。
 - **防递归与凭据脱敏**：后台沉淀内置文件锁、6 小时冷却（可配置）、`EVOLUTION_SUBCONSCIOUS_RUNNING=1` 与 `NEKO_HOOKS_OFF=1` 双重隔离，且在提取对话和写入前均执行凭据脱敏与安全拦截。
@@ -109,7 +109,7 @@ bash ./install.sh
 ## 常用命令与环境变量
 
 ```bash
-# 运行全部内置测试（记忆内核、钩子、时间线与自我进化共 31 项）
+# 运行全部内置测试（记忆内核、钩子、时间线与自我进化共 33 项）
 npm test
 
 # 预览本次潜意识沉淀会提取的对话片段与提示词（不调用模型、不写文件）
@@ -132,6 +132,7 @@ npm run preview:panel
 | `EVOLUTION_DATA_DIR` | `~/.local/share/evolution` | 进化草稿箱、状态文件与日志目录 |
 | `EVOLUTION_COOLDOWN_HOURS` | `6` | 后台自动潜意识沉淀冷却时间（小时） |
 | `EVOLUTION_LOOKBACK_HOURS` | `48` | 扫描近期未复盘对话窗口（小时） |
+| `EVOLUTION_MAX_ACTIVE_NOTES` | `30` | `## 随手记` 保留上限，超出自动按月归档到 `archive/YYYY-MM.md` |
 | `EVOLUTION_HOOKS_OFF` | `0` | 设为 `1` 仅关闭进化启动钩子 |
 | `AGY_BIN` | 自动探测 `~/.local/bin/agy` 或 `PATH` | 自定义 `agy` CLI 路径 |
 

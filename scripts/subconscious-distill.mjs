@@ -10,6 +10,7 @@ import { resolveEvolutionPaths, ensureDraftFile } from '../lib/evolution-paths.m
 
 const DEFAULT_COOLDOWN_HOURS = 6;
 const DEFAULT_LOOKBACK_HOURS = 48;
+const DEFAULT_MAX_ACTIVE_NOTES = 30;
 const LOCK_STALE_MS = 10 * 60 * 1000;
 const MAX_CONVERSATIONS = 4;
 const MAX_TOTAL_CHARS = 6000;
@@ -177,20 +178,64 @@ function collectEligibleConversations(paths, state, excludeId, force, lookbackMs
   return candidates.slice(0, MAX_CONVERSATIONS);
 }
 
-function formatConversations(items) {
+function formatSingleConversation(item, maxChars) {
+  const header = `--- 对话 ${item.convId.slice(0, 8)} (${new Date(item.mtimeMs).toISOString().slice(0, 10)}) ---`;
+  const lines = item.turns.map((t) => `${t.role}：${t.text.replace(/\s+/g, ' ')}`);
+  const full = `${header}\n${lines.join('\n')}`;
+  if (full.length <= maxChars) return full;
+
+  const bodyBudget = Math.max(240, maxChars - header.length - 48);
+  const headBudget = Math.floor(bodyBudget * 0.3);
+  const tailBudget = bodyBudget - headBudget;
+
+  const headLines = [];
+  let headChars = 0;
+  let headEnd = 0;
+  while (headEnd < lines.length) {
+    const line = lines[headEnd];
+    const nextLen = headChars + line.length + 1;
+    if (headLines.length > 0 && nextLen > headBudget) break;
+    headLines.push(line.length > headBudget ? line.slice(0, headBudget) + '...' : line);
+    headChars += headLines[headLines.length - 1].length + 1;
+    headEnd++;
+    if (headChars >= headBudget) break;
+  }
+
+  const tailLines = [];
+  let tailChars = 0;
+  let tailStart = lines.length;
+  while (tailStart > headEnd) {
+    const line = lines[tailStart - 1];
+    const nextLen = tailChars + line.length + 1;
+    if (tailLines.length > 0 && nextLen > tailBudget) break;
+    const clipped = line.length > tailBudget ? '...' + line.slice(-tailBudget) : line;
+    tailLines.unshift(clipped);
+    tailChars += clipped.length + 1;
+    tailStart--;
+    if (tailChars >= tailBudget) break;
+  }
+
+  const omitted = Math.max(0, tailStart - headEnd);
+  if (omitted === 0) {
+    return `${header}\n${headLines.concat(tailLines).join('\n')}`;
+  }
+  return `${header}\n${headLines.join('\n')}\n...（中间省略 ${omitted} 条对话）...\n${tailLines.join('\n')}`;
+}
+
+export function formatConversations(items, maxTotalChars = MAX_TOTAL_CHARS) {
+  if (!items.length) return '';
+  const perConvBudget = Math.max(600, Math.floor(maxTotalChars / items.length));
   const chunks = [];
   let total = 0;
-  for (const item of items) {
-    const header = `--- 对话 ${item.convId.slice(0, 8)} (${new Date(item.mtimeMs).toISOString().slice(0, 10)}) ---`;
-    const bodyLines = item.turns.map((t) => `${t.role}：${t.text.replace(/\s+/g, ' ')}`);
-    const block = `${header}\n${bodyLines.join('\n')}`;
-    if (total + block.length > MAX_TOTAL_CHARS) {
-      const remain = MAX_TOTAL_CHARS - total;
-      if (remain > 200) chunks.push(block.slice(0, remain) + '...');
-      break;
-    }
+
+  for (let i = 0; i < items.length; i++) {
+    const remainingConvs = items.length - i;
+    const remainingBudget = Math.max(400, maxTotalChars - total);
+    const budget = Math.min(remainingBudget, Math.max(perConvBudget, Math.floor(remainingBudget / remainingConvs)));
+    const block = formatSingleConversation(items[i], budget);
     chunks.push(block);
-    total += block.length;
+    total += block.length + 2;
+    if (total >= maxTotalChars) break;
   }
   return chunks.join('\n\n');
 }
@@ -363,7 +408,80 @@ function appendDraftSection(content, sectionHeading, nextHeading, newLines) {
   return { content: `${content.trimEnd()}\n${block}`, added: unique.length };
 }
 
-export function saveDraftNotes(draftPath, drafts, proposals) {
+function resolveMaxActiveNotes(env = process.env) {
+  const v = Number(env.EVOLUTION_MAX_ACTIVE_NOTES);
+  return Number.isFinite(v) && v >= 5 ? Math.floor(v) : DEFAULT_MAX_ACTIVE_NOTES;
+}
+
+export function archiveOverflowNotes(draftPath, options = {}) {
+  if (!fs.existsSync(draftPath)) return 0;
+  const maxActive = Number.isFinite(Number(options.maxActiveNotes))
+    ? Math.max(1, Math.floor(Number(options.maxActiveNotes)))
+    : resolveMaxActiveNotes(options.env || process.env);
+  const archiveDir = options.archiveDir || path.join(path.dirname(draftPath), 'archive');
+
+  const content = fs.readFileSync(draftPath, 'utf8');
+  const startHeading = '## 随手记';
+  const nextHeading = '## 性格提议';
+  const startIdx = content.indexOf(startHeading);
+  if (startIdx === -1) return 0;
+
+  const bodyStart = startIdx + startHeading.length;
+  const nextIdx = content.indexOf(nextHeading, bodyStart);
+  const sectionBody = nextIdx === -1 ? content.slice(bodyStart) : content.slice(bodyStart, nextIdx);
+
+  const lines = sectionBody.split('\n');
+  const noteEntries = [];
+  const otherLines = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('- ')) {
+      noteEntries.push(trimmed);
+    } else if (trimmed) {
+      otherLines.push(line);
+    }
+  }
+
+  if (noteEntries.length <= maxActive) return 0;
+
+  const overflow = noteEntries.slice(0, noteEntries.length - maxActive);
+  const kept = noteEntries.slice(-maxActive);
+  const fallbackMonth = new Date().toISOString().slice(0, 7);
+
+  const byMonth = new Map();
+  for (const entry of overflow) {
+    const m = entry.match(/^- (\d{4}-\d{2})-\d{2}\b/);
+    const ym = m ? m[1] : fallbackMonth;
+    if (!byMonth.has(ym)) byMonth.set(ym, []);
+    byMonth.get(ym).push(entry);
+  }
+
+  fs.mkdirSync(archiveDir, { recursive: true });
+  for (const [ym, entries] of byMonth.entries()) {
+    const filePath = path.join(archiveDir, `${ym}.md`);
+    let existing = fs.existsSync(filePath)
+      ? fs.readFileSync(filePath, 'utf8')
+      : `# 进化草稿箱归档（${ym}）\n\n## 随手记\n\n`;
+    const toAppend = entries.filter((e) => !existing.includes(e));
+    if (toAppend.length > 0) {
+      existing = existing.trimEnd() + '\n' + toAppend.join('\n') + '\n';
+      fs.writeFileSync(filePath, existing, 'utf8');
+    }
+  }
+
+  const rebuiltSection = [
+    '',
+    ...otherLines,
+    ...kept
+  ].join('\n');
+
+  const prefix = content.slice(0, bodyStart);
+  const suffix = nextIdx === -1 ? '\n' : `\n\n${content.slice(nextIdx)}`;
+  fs.writeFileSync(draftPath, `${prefix}${rebuiltSection}${suffix}`, 'utf8');
+  return overflow.length;
+}
+
+export function saveDraftNotes(draftPath, drafts, proposals, options = {}) {
   const today = new Date().toISOString().slice(0, 10);
   const draftLines = [];
   for (const raw of drafts) {
@@ -379,7 +497,10 @@ export function saveDraftNotes(draftPath, drafts, proposals) {
     propLines.push(`- ${today} [性格提议] ${redactSecrets(s)}`);
   }
 
-  if (!draftLines.length && !propLines.length) return 0;
+  if (!draftLines.length && !propLines.length) {
+    archiveOverflowNotes(draftPath, options);
+    return 0;
+  }
 
   ensureDraftFile(draftPath);
   let content = fs.readFileSync(draftPath, 'utf8');
@@ -396,6 +517,7 @@ export function saveDraftNotes(draftPath, drafts, proposals) {
   if (totalAdded > 0) {
     fs.writeFileSync(draftPath, content, 'utf8');
   }
+  archiveOverflowNotes(draftPath, options);
   return totalAdded;
 }
 
